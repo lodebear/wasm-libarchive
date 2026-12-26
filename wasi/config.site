@@ -1,0 +1,6 @@
+# Answers for configure tests that find a function which does not work.
+
+# wasi-libc has both, but they always fail with ENOSYS, and tar would stop at
+# the first directory. libarchive does not need them.
+ac_cv_func_fstatvfs=no
+ac_cv_func_statvfs=no
