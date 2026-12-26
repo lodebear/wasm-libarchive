@@ -445,6 +445,12 @@ main(int argc, char **argv)
 			 * permissions without having to create those
 			 * permissions on disk.
 			 */
+#ifdef __wasi__	/* "-I zstd" starts a program in GNU tar. */
+			if (access(bsdtar->argument, F_OK) != 0)
+				lafe_errc(1, 0, "-I %s: no such file with "
+				    "names. To compress, use -z, -j, -J or "
+				    "--zstd", bsdtar->argument);
+#endif
 			bsdtar->names_from_file = bsdtar->argument;
 			break;
 		case OPTION_INCLUDE:
@@ -959,6 +965,10 @@ main(int argc, char **argv)
 	}
 	/* Check other parameters only permitted in certain modes. */
 	if (compress_program != NULL) {
+#ifdef __wasi__
+		lafe_errc(1, 0, "--use-compress-program: cannot start a "
+		    "program in this sandbox, use -z, -j, -J or --zstd");
+#endif
 		only_mode(bsdtar, "--use-compress-program", "cxt");
 		cset_add_filter_program(bsdtar->cset, compress_program);
 		/* Ignore specified compressions. */

@@ -1100,6 +1100,9 @@ passphrase_callback(struct archive *a, void *_client_data)
 	(void)a; /* UNUSED */
 	(void)_client_data; /* UNUSED */
 
+#ifdef __wasi__	/* There is no terminal. */
+	errorx("Encrypted archive: cannot ask for the password, give it with -P");
+#endif
 	if (passphrase_buf == NULL) {
 		passphrase_buf = malloc(PPBUFF_SIZE);
 		if (passphrase_buf == NULL) {
