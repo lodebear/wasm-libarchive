@@ -402,6 +402,11 @@ main(int argc, char *argv[])
 		cpio->dot = 0;
 	/* TODO: Flag other nonsensical combinations. */
 
+#ifdef __wasi__
+	/* Finish the files first: "cpio -idv 2>&1 | head" stops cpio. */
+	if (!cpio->option_list)
+		wasi_hold_messages();
+#endif
 	switch (cpio->mode) {
 	case 'o':
 		if (cpio->format == NULL) {

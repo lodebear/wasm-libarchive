@@ -63,6 +63,9 @@
 #include "bsdunzip.h"
 #include "passphrase.h"
 #include "lafe_err.h"
+#ifdef __wasi__
+#include "wasi_compat.h"
+#endif
 
 #ifndef O_BINARY
 #define O_BINARY	0
@@ -1427,6 +1430,11 @@ main(int argc, char *argv[])
 	}
 #endif
 
+#ifdef __wasi__
+	/* Finish the files first: "unzip a.zip | head" stops unzip. */
+	if (!c_opt && !p_opt && !t_opt && !v_opt && !zipinfo_mode)
+		wasi_hold_messages();
+#endif
 	unzip(zipfile);
 
 	exit(EXIT_SUCCESS);

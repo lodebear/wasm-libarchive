@@ -57,6 +57,9 @@
 #include "bsdtar.h"
 #include "lafe_err.h"
 #include "lafe_setmode.h"
+#ifdef __wasi__
+#include "wasi_compat.h"
+#endif
 
 #if ARCHIVE_VERSION_NUMBER < 4000000 && !defined(_PATH_DEFTAPE)
 // Libarchive 4.0 and later will NOT define _PATH_DEFTAPE
@@ -1008,6 +1011,11 @@ main(int argc, char **argv)
 	if (strcmp(bsdtar->filename, "-") == 0)
 		bsdtar->filename = NULL;
 
+#ifdef __wasi__
+	/* Finish the files first: "tar xvf a.tar 2>&1 | head" stops tar. */
+	if (bsdtar->mode != 't' && (bsdtar->flags & OPTFLAG_STDOUT) == 0)
+		wasi_hold_messages();
+#endif
 	switch(bsdtar->mode) {
 	case 'c':
 		tar_mode_c(bsdtar);
