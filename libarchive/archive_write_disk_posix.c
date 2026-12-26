@@ -148,6 +148,9 @@
 #include "archive_entry.h"
 #include "archive_private.h"
 #include "archive_write_disk_private.h"
+#ifdef __wasi__
+#include "wasi_compat.h"
+#endif
 
 #ifndef O_BINARY
 #define O_BINARY 0
@@ -1952,6 +1955,16 @@ finish_metadata:
 			}
 			a->tmpname = NULL;
 		}
+#ifdef __wasi__
+		/* A copied hard link does not share its data. */
+		if (archive_entry_hardlink(a->entry) != NULL &&
+		    wasi_update_links(archive_entry_hardlink(a->entry),
+		    a->name) == -1) {
+			archive_set_error(&a->archive, errno,
+			    "Can't copy the data to the other hard links");
+			ret = ARCHIVE_FAILED;
+		}
+#endif
 	}
 	/* If there's an entry, we can release it now. */
 	archive_entry_free(a->entry);
@@ -3516,6 +3529,10 @@ create_dir(struct archive_write_disk *a, char *path)
 static int
 set_ownership(struct archive_write_disk *a)
 {
+#ifdef __wasi__	/* Files have no owner. */
+	(void)a; /* UNUSED */
+	return (ARCHIVE_OK);
+#endif
 #if !defined(__CYGWIN__) && !defined(__linux__)
 /*
  * On Linux, a process may have the CAP_CHOWN capability.
