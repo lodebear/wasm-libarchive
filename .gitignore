@@ -103,3 +103,8 @@ test-suite.log
 .*.sw?
 
 *.pdb
+
+# WASI build (build-libarchive-wasi.sh, deps/build-deps-wasi.sh)
+/build-wasip2/
+/deps/src/
+/deps/wasi/
