@@ -125,6 +125,11 @@ int bsdunzip_optind;
  */
 static int noeol;
 
+#ifdef __wasi__
+/* Something was skipped, see check_result(). */
+static int warned;
+#endif
+
 /* for an interactive passphrase input */
 static char *passphrase_buf;
 
@@ -169,6 +174,9 @@ warning(const char *fmt, ...)
 {
 	va_list ap;
 
+#ifdef __wasi__
+	warned = 1;
+#endif
 	if (noeol)
 		fprintf(stdout, "\n");
 	fflush(stdout);
@@ -186,6 +194,9 @@ warningx(const char *fmt, ...)
 {
 	va_list ap;
 
+#ifdef __wasi__
+	warned = 1;
+#endif
 	if (noeol)
 		fprintf(stdout, "\n");
 	fflush(stdout);
@@ -289,6 +300,9 @@ pathcat(const char *prefix, const char *path)
  */
 struct pattern {
 	STAILQ_ENTRY(pattern) link;
+#ifdef __wasi__	/* see check_result() */
+	int matched;
+#endif
 	char pattern[];
 };
 
@@ -312,6 +326,9 @@ add_pattern(struct pattern_list *list, const char *pattern)
 		error("malloc()");
 	}
 	memcpy(entry->pattern, pattern, len + 1);
+#ifdef __wasi__
+	entry->matched = 0;
+#endif
 	STAILQ_INSERT_TAIL(list, entry, link);
 }
 
@@ -322,12 +339,22 @@ static int
 match_pattern(struct pattern_list *list, const char *str)
 {
 	struct pattern *entry;
+#ifdef __wasi__	/* mark each pattern, see check_result() */
+	int matched = 0;
+
+	STAILQ_FOREACH(entry, list, link) {
+		if (fnmatch(entry->pattern, str, C_opt ? FNM_CASEFOLD : 0) == 0)
+			entry->matched = matched = 1;
+	}
+	return (matched);
+#else
 
 	STAILQ_FOREACH(entry, list, link) {
 		if (fnmatch(entry->pattern, str, C_opt ? FNM_CASEFOLD : 0) == 0)
 			return (1);
 	}
 	return (0);
+#endif
 }
 
 /*
@@ -344,6 +371,43 @@ accept_pathname(const char *pathname)
 		return (0);
 	return (1);
 }
+
+#ifdef __wasi__
+/*
+ * Decide if -l, -t and -Z1 show an entry.  Upstream shows all entries, also
+ * when the command line names some of them.
+ */
+static int
+selected(struct archive_entry *e)
+{
+	char *pathname = pathdup(archive_entry_pathname(e));
+	int accepted = pathname == NULL || accept_pathname(pathname);
+
+	free(pathname);
+	return (accepted);
+}
+
+/*
+ * Report the names that are not in the archive.  Upstream says nothing and
+ * returns 0, also when it skipped an entry or kept an existing file because
+ * nobody answered.  Use the status values of Info-ZIP's unzip(1).
+ */
+static void
+check_result(void)
+{
+	struct pattern *entry;
+	int missing = 0;
+
+	STAILQ_FOREACH(entry, &include, link) {
+		if (!entry->matched) {
+			warningx("filename not matched: %s", entry->pattern);
+			missing = 1;
+		}
+	}
+	if (missing || warned)
+		exit(missing ? 11 : 1);
+}
+#endif
 
 /* System call to create a directory. */
 static int
@@ -530,6 +594,9 @@ stdin_err:
 	clearerr(stdin);
 	printf("NULL\n(EOF or read error, "
 		"treating as \"[N]one\"...)\n");
+#ifdef __wasi__
+	warned = 1;
+#endif
 	n_opt = 1;
 	ret = -1;
 out:
@@ -1130,6 +1197,12 @@ unzip(const char *fn)
 		if (ret == ARCHIVE_EOF)
 			break;
 		ac(ret);
+#ifdef __wasi__
+		if ((v_opt || t_opt || Z1_opt) && !selected(e)) {
+			ac(archive_read_data_skip(a));
+			continue;
+		}
+#endif
 		if (!zipinfo_mode) {
 			if (t_opt)
 				error_count += test(a, e);
@@ -1436,6 +1509,9 @@ main(int argc, char *argv[])
 		wasi_hold_messages();
 #endif
 	unzip(zipfile);
+#ifdef __wasi__
+	check_result();
+#endif
 
 	exit(EXIT_SUCCESS);
 }
