@@ -69,6 +69,9 @@
 #include "lafe_explicit_bzero.h"
 #include "line_reader.h"
 #include "passphrase.h"
+#ifdef __wasi__
+#include "wasi_compat.h"
+#endif
 
 /* Fixed size of uname/gname caches. */
 #define	name_cache_size 101
@@ -399,6 +402,11 @@ main(int argc, char *argv[])
 		cpio->dot = 0;
 	/* TODO: Flag other nonsensical combinations. */
 
+#ifdef __wasi__
+	/* Finish the files first: "cpio -idv 2>&1 | head" stops cpio. */
+	if (!cpio->option_list)
+		wasi_hold_messages();
+#endif
 	switch (cpio->mode) {
 	case 'o':
 		if (cpio->format == NULL) {
@@ -622,6 +630,10 @@ mode_out(struct cpio *cpio)
 	r = archive_write_open_filename(cpio->archive, cpio->filename);
 	if (r != ARCHIVE_OK)
 		lafe_errc(1, 0, "%s", archive_error_string(cpio->archive));
+#ifdef __wasi__	/* see file_to_archive() */
+	if (cpio->filename != NULL)
+		wasi_set_archive(cpio->filename);
+#endif
 	lr = lafe_line_reader("-", cpio->option_null);
 	while ((p = lafe_line_reader_next(lr)) != NULL)
 		file_to_archive(cpio, p);
@@ -734,6 +746,18 @@ file_to_archive(struct cpio *cpio, const char *srcpath)
 		return (r);
 	}
 
+#ifdef __wasi__
+	/*
+	 * The archive must not go into itself.  Its file number changes
+	 * while it grows, so mark it with a fixed one.
+	 */
+	if (cpio->mode == 'o' && archive_entry_filetype(entry) == AE_IFREG &&
+	    wasi_is_archive(srcpath)) {
+		archive_entry_set_dev(entry, 0);
+		archive_entry_set_ino64(entry, 0);
+		archive_write_set_skip_file(cpio->archive, 0, 0);
+	}
+#endif
 	if (cpio->uid_override >= 0) {
 		archive_entry_set_uid(entry, cpio->uid_override);
 		archive_entry_set_uname(entry, NULL);

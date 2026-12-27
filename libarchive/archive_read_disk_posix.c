@@ -1310,9 +1310,11 @@ archive_read_disk_descend(struct archive *_a)
 	if (tree_current_is_physical_dir(t)) {
 		tree_push(t, t->basename, t->current_filesystem_id,
 		    t->lst.st_dev, t->lst.st_ino, &t->restore_time);
+#ifndef __wasi__	/* WASI refuses "..", also in lower directories. */
 		if (t->stack->parent->parent != NULL)
 			t->stack->flags |= isDir;
 		else
+#endif
 			t->stack->flags |= isDirLink;
 	} else if (tree_current_is_dir(t)) {
 		tree_push(t, t->basename, t->current_filesystem_id,

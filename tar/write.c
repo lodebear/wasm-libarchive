@@ -61,6 +61,9 @@
 #include "lafe_err.h"
 #include "lafe_setmode.h"
 #include "line_reader.h"
+#ifdef __wasi__
+#include "wasi_compat.h"
+#endif
 
 #ifndef O_BINARY
 #define	O_BINARY 0
@@ -425,6 +428,10 @@ write_archive(struct archive *a, struct bsdtar *bsdtar)
 	const char *arg;
 	struct archive_entry *entry, *sparse_entry;
 
+#ifdef __wasi__	/* see write_hierarchy() */
+	if (bsdtar->filename != NULL)
+		wasi_set_archive(bsdtar->filename);
+#endif
 	/* Choose a suitable copy buffer size */
 	bsdtar->buff_size = 64 * 1024;
 	while (bsdtar->buff_size < (size_t)bsdtar->bytes_per_block) {
@@ -935,6 +942,18 @@ write_hierarchy(struct bsdtar *bsdtar, struct archive *a, const char *path)
 				continue;
 		}
 
+#ifdef __wasi__
+		/*
+		 * The archive must not go into itself.  Its file number
+		 * changes while it grows, so mark it with a fixed one.
+		 */
+		if (archive_entry_filetype(entry) == AE_IFREG &&
+		    wasi_is_archive(archive_entry_pathname(entry))) {
+			archive_entry_set_dev(entry, 0);
+			archive_entry_set_ino64(entry, 0);
+			archive_write_set_skip_file(a, 0, 0);
+		}
+#endif
 		edit_owner(bsdtar, entry);
 
 		if (bsdtar->file_mode) {

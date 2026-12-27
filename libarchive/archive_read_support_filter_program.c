@@ -519,6 +519,10 @@ archive_read_support_filter_program_signature(struct archive *a,
 int
 __archive_read_program(struct archive_read_filter *f, const char *cmd)
 {
+#ifdef __wasi__	/* say why, instead of "(null)" */
+	archive_set_error(&f->archive->archive, ENOSYS,
+	    "Cannot start the program \"%s\" in this sandbox", cmd);
+#endif
 	(void)f; /* UNUSED */
 	(void)cmd; /* UNUSED */
 	return (ARCHIVE_FATAL);

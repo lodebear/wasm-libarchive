@@ -58,6 +58,9 @@
 #include "archive_private.h"
 #include "archive_random_private.h"
 #include "archive_string.h"
+#ifdef __wasi__
+#include "wasi_compat.h"
+#endif
 
 #ifndef O_CLOEXEC
 #define O_CLOEXEC	0
@@ -573,7 +576,11 @@ __archive_mktempx(const char *tmpdir, char *template)
 		goto exit_tmpfile;
 	__archive_ensure_cloexec_flag(fd);
 	if (template == temp_name.s)
+#ifdef __wasi__	/* The sandbox cannot read a file without a name. */
+		wasi_unlink_at_exit(temp_name.s);
+#else
 		unlink(temp_name.s);
+#endif
 exit_tmpfile:
 	if (template == temp_name.s)
 		archive_string_free(&temp_name);

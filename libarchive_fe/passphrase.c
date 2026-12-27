@@ -328,6 +328,10 @@ lafe_readpassphrase(const char *prompt, char *buf, size_t bufsiz)
 {
 	char *p;
 
+#ifdef __wasi__	/* There is no terminal. */
+	lafe_errc(1, 0, "Encrypted archive: cannot ask for the passphrase, "
+	    "give it with --passphrase");
+#endif
 	p = readpassphrase(prompt, buf, bufsiz, RPP_ECHO_OFF);
 	if (p == NULL) {
 		switch (errno) {

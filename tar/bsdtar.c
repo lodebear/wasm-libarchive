@@ -57,6 +57,9 @@
 #include "bsdtar.h"
 #include "lafe_err.h"
 #include "lafe_setmode.h"
+#ifdef __wasi__
+#include "wasi_compat.h"
+#endif
 
 #if ARCHIVE_VERSION_NUMBER < 4000000 && !defined(_PATH_DEFTAPE)
 // Libarchive 4.0 and later will NOT define _PATH_DEFTAPE
@@ -442,6 +445,12 @@ main(int argc, char **argv)
 			 * permissions without having to create those
 			 * permissions on disk.
 			 */
+#ifdef __wasi__	/* "-I zstd" starts a program in GNU tar. */
+			if (access(bsdtar->argument, F_OK) != 0)
+				lafe_errc(1, 0, "-I %s: no such file with "
+				    "names. To compress, use -z, -j, -J or "
+				    "--zstd", bsdtar->argument);
+#endif
 			bsdtar->names_from_file = bsdtar->argument;
 			break;
 		case OPTION_INCLUDE:
@@ -956,6 +965,10 @@ main(int argc, char **argv)
 	}
 	/* Check other parameters only permitted in certain modes. */
 	if (compress_program != NULL) {
+#ifdef __wasi__
+		lafe_errc(1, 0, "--use-compress-program: cannot start a "
+		    "program in this sandbox, use -z, -j, -J or --zstd");
+#endif
 		only_mode(bsdtar, "--use-compress-program", "cxt");
 		cset_add_filter_program(bsdtar->cset, compress_program);
 		/* Ignore specified compressions. */
@@ -1008,6 +1021,11 @@ main(int argc, char **argv)
 	if (strcmp(bsdtar->filename, "-") == 0)
 		bsdtar->filename = NULL;
 
+#ifdef __wasi__
+	/* Finish the files first: "tar xvf a.tar 2>&1 | head" stops tar. */
+	if (bsdtar->mode != 't' && (bsdtar->flags & OPTFLAG_STDOUT) == 0)
+		wasi_hold_messages();
+#endif
 	switch(bsdtar->mode) {
 	case 'c':
 		tar_mode_c(bsdtar);
